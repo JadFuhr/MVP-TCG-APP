@@ -5,24 +5,38 @@ const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!url || !key) {
-  console.error('Missing EXPO_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env');
+  console.error('Missing EXPO_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
   process.exit(1);
 }
 
 const supabase = createClient(url, key, { auth: { persistSession: false } });
 const onlySet = process.argv[2]; // optional: a single set id, e.g. sv03.5
 
-async function getJson(path, tries = 3) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Fetch JSON from TCGdex. Retries busy-server errors (429, 5xx) and network
+// errors with growing waits: 2s, 4s, 8s, 16s. Returns null for 404.
+async function getJson(path, tries = 5) {
   for (let attempt = 1; attempt <= tries; attempt++) {
+    let res;
     try {
-      const res = await fetch(API + path);
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-      return await res.json();
+      res = await fetch(API + path);
     } catch (err) {
       if (attempt === tries) throw new Error(`${path}: ${err.message}`);
-      await new Promise((r) => setTimeout(r, 1000 * attempt));
+      await sleep(2000 * 2 ** (attempt - 1));
+      continue;
     }
+
+    if (res.ok) return await res.json();
+    if (res.status === 404) return null;
+
+    const retryable = res.status === 429 || res.status >= 500;
+    if (!retryable || attempt === tries) {
+      throw new Error(`${path}: ${res.status} ${res.statusText}`);
+    }
+
+    const retryAfter = Number(res.headers.get('retry-after'));
+    await sleep(retryAfter > 0 ? retryAfter * 1000 : 2000 * 2 ** (attempt - 1));
   }
 }
 
@@ -63,7 +77,7 @@ async function importSet(brief) {
     symbol_url: set.symbol ? `${set.symbol}.png` : null,
   }], 'id');
 
-  const cards = (await mapLimit(set.cards ?? [], 8, (c) =>
+  const cards = (await mapLimit(set.cards ?? [], 4, (c) =>
     getJson(`/cards/${encodeURIComponent(c.id)}`)
   )).filter(Boolean);
 
@@ -97,29 +111,54 @@ async function importSet(brief) {
   return cards.length;
 }
 
-async function main() {
-  const all = await getJson('/sets');
-  const sets = onlySet ? all.filter((s) => s.id === onlySet) : all;
-
-  if (sets.length === 0) {
-    console.error(`No set found with id "${onlySet}". See https://api.tcgdex.net/v2/en/sets for ids.`);
-    process.exit(1);
-  }
-
-  console.log(`Importing ${sets.length} set(s)...`);
+// Import a list of sets one by one. Returns the sets that failed.
+async function runPass(sets, label) {
+  const failed = [];
   let total = 0;
 
   for (const [i, s] of sets.entries()) {
     try {
       const count = await importSet(s);
       total += count;
-      console.log(`[${i + 1}/${sets.length}] ${s.name}: ${count} cards`);
+      console.log(`${label} [${i + 1}/${sets.length}] ${s.name}: ${count} cards`);
     } catch (err) {
-      console.error(`[${i + 1}/${sets.length}] ${s.name} FAILED: ${err.message}`);
+      failed.push(s);
+      console.error(`${label} [${i + 1}/${sets.length}] ${s.name} FAILED: ${err.message}`);
     }
+    await sleep(250); // small pause between sets to go easy on TCGdex
   }
 
-  console.log(`Done. ${total} cards imported.`);
+  return { failed, total };
+}
+
+async function main() {
+  const all = await getJson('/sets');
+  const sets = onlySet ? all.filter((s) => s.id === onlySet) : all;
+
+  if (sets.length === 0) {
+    console.error(`No set found with id "${onlySet}". See ${API}/sets for ids.`);
+    process.exit(1);
+  }
+
+  console.log(`Importing ${sets.length} set(s)...`);
+  const first = await runPass(sets, 'Pass 1');
+  let failed = first.failed;
+  let total = first.total;
+
+  if (failed.length > 0) {
+    console.log(`\n${failed.length} set(s) failed. Waiting 60 seconds, then retrying them...\n`);
+    await sleep(60000);
+    const second = await runPass(failed, 'Retry');
+    failed = second.failed;
+    total += second.total;
+  }
+
+  console.log(`\nDone. ${total} cards imported.`);
+
+  if (failed.length > 0) {
+    console.error(`Still failed: ${failed.map((s) => s.name).join(', ')}`);
+    process.exitCode = 1; // marks the GitHub run red so you get an email
+  }
 }
 
 main();
