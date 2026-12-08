@@ -60,7 +60,8 @@ async function mapLimit(items, limit, fn) {
   return results;
 }
 
-const num = (v) => (typeof v === 'number' ? v : null);
+// A real price is a number above 0. TCGdex uses 0 to mean "no price".
+const num = (v) => (typeof v === 'number' && v > 0 ? v : null);
 
 async function importSet(brief) {
   const set = await getJson(`/sets/${encodeURIComponent(brief.id)}`);
