@@ -2,8 +2,10 @@ import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RetroButton } from '../../components/RetroButton';
 import { CONDITIONS, euro, variantLabel } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
+import { colors, fonts } from '../../lib/theme';
 
 type Card = {
   id: string;
@@ -30,6 +32,18 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
   return (
     <Pressable onPress={onPress} style={[styles.chip, active && styles.chipActive]}>
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function SquareButton({ label, onPress, a11y }: { label: string; onPress: () => void; a11y: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityLabel={a11y}
+      style={({ pressed }) => [styles.square, pressed && styles.squarePressed]}
+    >
+      <Text style={styles.squareText}>{label}</Text>
     </Pressable>
   );
 }
@@ -70,17 +84,19 @@ export default function CardDetail() {
         .select('variant, trend_eur, low_eur, avg30_eur, updated_at')
         .eq('card_id', id)
         .order('variant', { ascending: false }),
-    ]).then(([cardRes, priceRes]) => {
-      if (cardRes.error) {
-        setError(cardRes.error.message);
-        return;
-      }
-      const c = cardRes.data as Card;
-      setCard(c);
-      setPrices((priceRes.data as Price[]) ?? []);
-      const first = Object.entries(c.variants ?? {}).find(([, has]) => has)?.[0];
-      setVariant(first ?? 'normal');
-    });
+    ])
+      .then(([cardRes, priceRes]) => {
+        if (cardRes.error) {
+          setError(cardRes.error.message);
+          return;
+        }
+        const c = cardRes.data as Card;
+        setCard(c);
+        setPrices((priceRes.data as Price[]) ?? []);
+        const first = Object.entries(c.variants ?? {}).find(([, has]) => has)?.[0];
+        setVariant(first ?? 'normal');
+      })
+      .catch((err) => setError(String(err?.message ?? err)));
     loadOwned();
   }, [id, loadOwned]);
 
@@ -99,7 +115,7 @@ export default function CardDetail() {
       setNote(error.message);
       return;
     }
-    setNote(`Added ${qty} to your collection`);
+    setNote(`+${qty} CARD${qty > 1 ? 'S' : ''}!`);
     setQty(1);
     loadOwned();
   }
@@ -116,7 +132,7 @@ export default function CardDetail() {
   if (error) {
     return (
       <View style={styles.center}>
-        <Text>{error}</Text>
+        <Text style={styles.errorText}>{error}</Text>
       </View>
     );
   }
@@ -124,7 +140,7 @@ export default function CardDetail() {
   if (!card) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.mint} />
       </View>
     );
   }
@@ -137,30 +153,32 @@ export default function CardDetail() {
   const ownedTotal = owned.reduce((sum, o) => sum + o.quantity, 0);
 
   return (
-    <ScrollView style={{ backgroundColor: '#fff' }} contentContainerStyle={styles.container}>
-      <Stack.Screen options={{ title: card.name }} />
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.container}>
+      <Stack.Screen options={{ title: '' }} />
 
-      <Image source={card.image_url} style={styles.image} contentFit="contain" transition={200} />
+      <View style={styles.imageFrame}>
+        <Image source={card.image_url} style={styles.image} contentFit="contain" transition={200} />
+      </View>
 
       <Text style={styles.name}>{card.name}</Text>
       <Text style={styles.meta}>
         {card.set_name} · {card.number}
         {card.official_count ? `/${card.official_count}` : ''}
-        {card.rarity ? ` · ${card.rarity}` : ''}
       </Text>
+      {card.rarity && <Text style={styles.rarity}>{card.rarity.toUpperCase()}</Text>}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Cardmarket prices</Text>
+      <View style={styles.panel}>
+        <Text style={styles.panelTitle}>CARDMARKET</Text>
         {prices.length === 0 ? (
           <Text style={styles.meta}>No price data yet</Text>
         ) : (
           prices.map((p) => (
             <View key={p.variant} style={styles.row}>
-              <Text style={styles.rowLabel}>{p.variant === 'holo' ? 'Reverse Holo' : 'Market price'}</Text>
+              <Text style={styles.rowLabel}>{p.variant === 'holo' ? 'Reverse holo' : 'Market price'}</Text>
               <View style={{ alignItems: 'flex-end' }}>
                 <Text style={styles.priceMain}>{euro(p.trend_eur)}</Text>
                 <Text style={styles.small}>
-                  Low {euro(p.low_eur)} · 30-day {euro(p.avg30_eur)}
+                  Low {euro(p.low_eur)} · 30d {euro(p.avg30_eur)}
                 </Text>
               </View>
             </View>
@@ -170,52 +188,46 @@ export default function CardDetail() {
       </View>
 
       {owned.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>In your collection ({ownedTotal})</Text>
+        <View style={styles.panel}>
+          <Text style={styles.panelTitle}>IN YOUR BINDER ({ownedTotal})</Text>
           {owned.map((o) => (
             <View key={o.id} style={styles.row}>
               <Text style={styles.rowLabel}>
                 {o.quantity} × {variantLabel(o.variant)} · {o.condition}
               </Text>
-              <Pressable onPress={() => removeOne(o)} style={styles.smallButton} accessibilityLabel="Remove one">
-                <Text style={styles.smallButtonText}>−</Text>
-              </Pressable>
+              <SquareButton label="-" onPress={() => removeOne(o)} a11y="Remove one" />
             </View>
           ))}
         </View>
       )}
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Add to collection</Text>
+      <View style={styles.panel}>
+        <Text style={styles.panelTitle}>ADD TO COLLECTION</Text>
 
-        <Text style={styles.label}>Variant</Text>
+        <Text style={styles.label}>VARIANT</Text>
         <View style={styles.chips}>
           {choices.map((v) => (
             <Chip key={v} label={variantLabel(v)} active={variant === v} onPress={() => setVariant(v)} />
           ))}
         </View>
 
-        <Text style={styles.label}>Condition</Text>
+        <Text style={styles.label}>CONDITION</Text>
         <View style={styles.chips}>
           {CONDITIONS.map((c) => (
             <Chip key={c} label={c} active={condition === c} onPress={() => setCondition(c)} />
           ))}
         </View>
 
-        <Text style={styles.label}>Quantity</Text>
+        <Text style={styles.label}>QUANTITY</Text>
         <View style={styles.stepper}>
-          <Pressable style={styles.smallButton} onPress={() => setQty(Math.max(1, qty - 1))} accessibilityLabel="Fewer">
-            <Text style={styles.smallButtonText}>−</Text>
-          </Pressable>
+          <SquareButton label="-" onPress={() => setQty(Math.max(1, qty - 1))} a11y="Fewer" />
           <Text style={styles.qty}>{qty}</Text>
-          <Pressable style={styles.smallButton} onPress={() => setQty(qty + 1)} accessibilityLabel="More">
-            <Text style={styles.smallButtonText}>+</Text>
-          </Pressable>
+          <SquareButton label="+" onPress={() => setQty(qty + 1)} a11y="More" />
         </View>
 
-        <Pressable style={styles.button} onPress={add} disabled={adding}>
-          {adding ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Add to collection</Text>}
-        </Pressable>
+        <View style={{ marginTop: 6 }}>
+          <RetroButton label={adding ? 'ADDING...' : 'ADD TO COLLECTION'} onPress={add} disabled={adding} />
+        </View>
         {note && <Text style={styles.note}>{note}</Text>}
       </View>
     </ScrollView>
@@ -223,28 +235,68 @@ export default function CardDetail() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' },
-  container: { padding: 20, gap: 8, paddingBottom: 40 },
-  image: { width: '100%', aspectRatio: 0.716, marginBottom: 12 },
-  name: { fontSize: 24, fontWeight: '700' },
-  meta: { fontSize: 14, color: '#555' },
-  section: { marginTop: 16, gap: 10, padding: 16, borderRadius: 12, backgroundColor: '#f6f6f6' },
-  sectionTitle: { fontSize: 16, fontWeight: '700' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg, padding: 24 },
+  errorText: { color: colors.pinkText, fontFamily: fonts.mono, fontSize: 20, textAlign: 'center' },
+  container: { padding: 16, paddingBottom: 40, gap: 8 },
+  imageFrame: {
+    backgroundColor: colors.ink,
+    borderWidth: 3,
+    borderColor: colors.ink,
+    borderRightWidth: 6,
+    borderBottomWidth: 6,
+    padding: 8,
+    marginBottom: 8,
+  },
+  image: { width: '100%', aspectRatio: 0.716 },
+  name: { fontFamily: fonts.mono, fontSize: 38, color: colors.cream, lineHeight: 40 },
+  meta: { fontFamily: fonts.mono, fontSize: 20, color: colors.lavender },
+  rarity: { fontFamily: fonts.pixel, fontSize: 9, color: colors.pinkText, marginTop: 2 },
+  panel: {
+    marginTop: 12,
+    gap: 10,
+    padding: 14,
+    backgroundColor: colors.panel,
+    borderWidth: 3,
+    borderColor: colors.ink,
+    borderRightWidth: 6,
+    borderBottomWidth: 6,
+  },
+  panelTitle: { fontFamily: fonts.pixel, fontSize: 10, color: colors.pinkText },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  rowLabel: { fontSize: 15 },
-  priceMain: { fontSize: 18, fontWeight: '700' },
-  small: { fontSize: 12, color: '#777' },
-  label: { fontSize: 13, fontWeight: '600', color: '#444', marginTop: 4 },
+  rowLabel: { fontFamily: fonts.mono, fontSize: 22, color: colors.cream },
+  priceMain: { fontFamily: fonts.mono, fontSize: 30, color: colors.yellow },
+  small: { fontFamily: fonts.mono, fontSize: 16, color: colors.lavender },
+  label: { fontFamily: fonts.pixel, fontSize: 9, color: colors.lavender, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: '#ccc', backgroundColor: '#fff' },
-  chipActive: { backgroundColor: '#222', borderColor: '#222' },
-  chipText: { fontSize: 14, color: '#222' },
-  chipTextActive: { color: '#fff' },
+  chip: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    backgroundColor: colors.bg,
+    borderWidth: 3,
+    borderColor: colors.border,
+  },
+  chipActive: { backgroundColor: colors.mint, borderColor: colors.cream },
+  chipText: { fontFamily: fonts.mono, fontSize: 20, color: colors.cream },
+  chipTextActive: { color: colors.ink },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  qty: { fontSize: 18, fontWeight: '700', minWidth: 24, textAlign: 'center' },
-  smallButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#ccc', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  smallButtonText: { fontSize: 20, fontWeight: '600' },
-  button: { marginTop: 8, backgroundColor: '#222', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  note: { fontSize: 14, color: '#2e7d32' },
+  qty: { fontFamily: fonts.mono, fontSize: 32, color: colors.cream, minWidth: 28, textAlign: 'center' },
+  square: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.bg,
+    borderWidth: 3,
+    borderColor: colors.ink,
+    borderRightWidth: 5,
+    borderBottomWidth: 5,
+  },
+  squarePressed: {
+    borderRightWidth: 3,
+    borderBottomWidth: 3,
+    transform: [{ translateX: 2 }, { translateY: 2 }],
+  },
+  squareText: { fontFamily: fonts.pixel, fontSize: 14, color: colors.cream },
+  note: { fontFamily: fonts.pixel, fontSize: 12, color: colors.mint, textAlign: 'center', marginTop: 6 },
 });

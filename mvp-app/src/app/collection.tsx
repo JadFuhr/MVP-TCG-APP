@@ -2,8 +2,10 @@ import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { RetroButton } from '../components/RetroButton';
 import { euro, thumbUrl, variantLabel } from '../lib/format';
 import { supabase } from '../lib/supabase';
+import { colors, fonts } from '../lib/theme';
 
 type Item = {
   id: string;
@@ -40,7 +42,7 @@ export default function Collection() {
   if (items === null) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color={colors.mint} />
       </View>
     );
   }
@@ -50,26 +52,24 @@ export default function Collection() {
 
   return (
     <FlatList
-      style={{ backgroundColor: '#fff' }}
+      style={{ backgroundColor: colors.bg }}
       contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
       data={items}
       keyExtractor={(item) => item.id}
       ListHeaderComponent={
         <View style={styles.summary}>
-          <Text style={styles.summaryLabel}>Collection value</Text>
+          <Text style={styles.summaryLabel}>TOTAL VALUE</Text>
           <Text style={styles.summaryValue}>{euro(totalValue)}</Text>
           <Text style={styles.summaryMeta}>
             {totalCards} {totalCards === 1 ? 'card' : 'cards'}
           </Text>
-          {error && <Text style={{ color: '#b3261e' }}>{error}</Text>}
+          {error && <Text style={styles.error}>{error}</Text>}
         </View>
       }
       ListEmptyComponent={
-        <View style={{ alignItems: 'center', gap: 12, marginTop: 24 }}>
-          <Text style={{ color: '#666' }}>No cards yet.</Text>
-          <Pressable style={styles.button} onPress={() => router.push('/search')}>
-            <Text style={styles.buttonText}>Search for cards</Text>
-          </Pressable>
+        <View style={{ gap: 16, marginTop: 8 }}>
+          <Text style={styles.empty}>NO CARDS YET</Text>
+          <RetroButton label="SEARCH FOR CARDS" onPress={() => router.navigate('/search')} />
         </View>
       }
       renderItem={({ item }) => (
@@ -78,7 +78,7 @@ export default function Collection() {
           onPress={() => router.push({ pathname: '/card/[id]', params: { id: item.card_id } })}
         >
           <Image source={thumbUrl(item.image_url)} style={styles.thumb} contentFit="contain" />
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: 1 }}>
             <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
             <Text style={styles.meta} numberOfLines={1}>
               {item.set_name} · {item.number}
@@ -98,16 +98,34 @@ export default function Collection() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' },
-  summary: { padding: 20, borderRadius: 16, backgroundColor: '#f6f6f6', marginBottom: 12, gap: 4 },
-  summaryLabel: { fontSize: 13, color: '#666' },
-  summaryValue: { fontSize: 32, fontWeight: '700' },
-  summaryMeta: { fontSize: 14, color: '#666' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eee' },
-  thumb: { width: 44, height: 62, borderRadius: 4, backgroundColor: '#f2f2f2' },
-  name: { fontSize: 16, fontWeight: '600' },
-  meta: { fontSize: 13, color: '#666' },
-  price: { fontSize: 15, fontWeight: '600' },
-  button: { backgroundColor: '#222', borderRadius: 10, paddingVertical: 12, paddingHorizontal: 20 },
-  buttonText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg },
+  summary: {
+    backgroundColor: colors.ink,
+    borderWidth: 3,
+    borderColor: colors.yellow,
+    padding: 16,
+    marginBottom: 14,
+    gap: 2,
+  },
+  summaryLabel: { fontFamily: fonts.pixel, fontSize: 9, color: colors.pinkText },
+  summaryValue: { fontFamily: fonts.mono, fontSize: 44, color: colors.yellow, lineHeight: 46 },
+  summaryMeta: { fontFamily: fonts.mono, fontSize: 20, color: colors.lavender },
+  error: { fontFamily: fonts.mono, fontSize: 18, color: colors.pinkText },
+  empty: { fontFamily: fonts.pixel, fontSize: 11, color: colors.lavender, textAlign: 'center' },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.panel,
+    borderWidth: 3,
+    borderColor: colors.ink,
+    borderRightWidth: 5,
+    borderBottomWidth: 5,
+    padding: 8,
+    marginBottom: 10,
+  },
+  thumb: { width: 44, height: 62, backgroundColor: colors.ink },
+  name: { fontFamily: fonts.mono, fontSize: 24, color: colors.cream },
+  meta: { fontFamily: fonts.mono, fontSize: 17, color: colors.lavender },
+  price: { fontFamily: fonts.mono, fontSize: 22, color: colors.yellow },
 });

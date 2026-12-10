@@ -62,7 +62,6 @@ function compareNumbers(a: string, b: string) {
 export default function BinderPage() {
   const params = useLocalSearchParams<{ setId: string }>();
   const setId = params.setId;
-  console.log('Binder screen rendered. Params:', JSON.stringify(params));
 
   const { width } = useWindowDimensions();
 
@@ -79,7 +78,6 @@ export default function BinderPage() {
   const firstFocus = useRef(true);
 
   const load = useCallback(() => {
-    console.log('Binder loading setId:', setId);
 
     if (!setId) {
       setError('No set id was passed to this screen.');
@@ -95,11 +93,7 @@ export default function BinderPage() {
         .eq('cards.set_id', setId),
     ])
       .then(([setRes, cardRes, ownRes]) => {
-        console.log('Binder results:', {
-          set: setRes.error?.message ?? setRes.data?.name,
-          cards: cardRes.error?.message ?? cardRes.data?.length,
-          owned: ownRes.error?.message ?? ownRes.data?.length,
-        });
+
 
         if (cardRes.error) {
           setError(cardRes.error.message);
@@ -116,7 +110,6 @@ export default function BinderPage() {
         });
       })
       .catch((err) => {
-        console.log('Binder failed to load:', err);
         setError(String(err?.message ?? err));
       });
   }, [setId]);

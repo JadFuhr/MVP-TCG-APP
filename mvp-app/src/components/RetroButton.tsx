@@ -5,17 +5,20 @@ type Props = {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary';
+  disabled?: boolean;
 };
 
-export function RetroButton({ label, onPress, variant = 'primary' }: Props) {
+export function RetroButton({ label, onPress, variant = 'primary', disabled = false }: Props) {
   const primary = variant === 'primary';
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       style={({ pressed }) => [
         styles.button,
         primary ? styles.primary : styles.secondary,
-        pressed && styles.pressed,
+        pressed && !disabled && styles.pressed,
+        disabled && styles.disabled,
       ]}
     >
       <Text style={[styles.text, { color: primary ? colors.ink : colors.cream }]}>{label}</Text>
@@ -40,5 +43,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3,
     transform: [{ translateX: 3 }, { translateY: 3 }],
   },
+  disabled: { opacity: 0.5 },
   text: { fontFamily: fonts.mono, fontSize: 24 },
 });
