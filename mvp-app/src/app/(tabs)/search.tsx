@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -36,6 +36,12 @@ export default function SearchTab() {
   const [results, setResults] = useState<Result[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // A search can arrive pre-filled, e.g. from an empty Pokédex pocket
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  useEffect(() => {
+    if (q) setQuery(q);
+  }, [q]);
 
   const parsed = parseQuery(query);
   const canSearch = parsed.name.length >= 2 || !!parsed.number;

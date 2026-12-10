@@ -34,6 +34,7 @@ function RootNavigator() {
         <Stack.Screen name="binder/[setId]" options={{ title: '' }} />
         <Stack.Screen name="card/[id]" options={{ title: '' }} />
         <Stack.Screen name="collection" options={{ title: 'COLLECTION' }} />
+        <Stack.Screen name="pokedex" options={{ title: 'NATIONAL DEX' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign_in" options={{ headerShown: false }} />

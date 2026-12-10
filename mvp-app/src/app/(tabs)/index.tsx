@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PixelBar } from '../../components/PixelBar';
+import { DEX_TOTAL } from '../../lib/dex';
 import { euro } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { colors, fonts } from '../../lib/theme';
@@ -20,6 +21,7 @@ type SetRow = {
 export default function BinderTab() {
   const [sets, setSets] = useState<SetRow[] | null>(null);
   const [value, setValue] = useState({ total: 0, cards: 0 });
+  const [dexOwned, setDexOwned] = useState(0);
   const [filter, setFilter] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -33,8 +35,9 @@ export default function BinderTab() {
           .order('release_date', { ascending: false, nullsFirst: false }),
         supabase.from('my_set_progress').select('set_id, owned_cards'),
         supabase.from('collection_items_valued').select('quantity, unit_price_eur'),
+        supabase.from('my_dex').select('dex', { count: 'exact', head: true }),
       ])
-        .then(([setRes, progRes, valueRes]) => {
+        .then(([setRes, progRes, valueRes, dexRes]) => {
           if (setRes.error) {
             setError(setRes.error.message);
             setSets([]);
@@ -55,6 +58,7 @@ export default function BinderTab() {
             total: items.reduce((sum, i) => sum + i.quantity * Number(i.unit_price_eur ?? 0), 0),
             cards: items.reduce((sum, i) => sum + i.quantity, 0),
           });
+          setDexOwned(dexRes.count ?? 0);
         })
         .catch((err) => setError(String(err?.message ?? err)));
     }, [])
@@ -86,6 +90,21 @@ export default function BinderTab() {
         <Text style={styles.valueCards}>
           {value.cards} {value.cards === 1 ? 'CARD' : 'CARDS'} {'>'}
         </Text>
+      </Pressable>
+
+      <Pressable style={styles.dexRow} onPress={() => router.push('/pokedex')}>
+        <View style={styles.dexBadge}>
+          <Text style={styles.dexBadgeText}>DEX</Text>
+        </View>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={styles.name}>National Pokédex</Text>
+          <View style={styles.progressRow}>
+            <PixelBar value={dexOwned} total={DEX_TOTAL} />
+            <Text style={styles.count}>
+              {dexOwned}/{DEX_TOTAL}
+            </Text>
+          </View>
+        </View>
       </Pressable>
 
       <TextInput
@@ -159,6 +178,28 @@ const styles = StyleSheet.create({
   valueLabel: { fontFamily: fonts.pixel, fontSize: 9, color: colors.pinkText },
   value: { fontFamily: fonts.mono, fontSize: 34, color: colors.yellow },
   valueCards: { fontFamily: fonts.mono, fontSize: 20, color: colors.lavender },
+  dexRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.panel,
+    borderWidth: 3,
+    borderColor: colors.mint,
+    borderRightWidth: 6,
+    borderBottomWidth: 6,
+    padding: 10,
+    marginBottom: 12,
+  },
+  dexBadge: {
+    width: 40,
+    height: 40,
+    backgroundColor: colors.pink,
+    borderWidth: 2,
+    borderColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dexBadgeText: { fontFamily: fonts.pixel, fontSize: 9, color: colors.ink },
   input: {
     backgroundColor: colors.ink,
     borderWidth: 3,

@@ -156,6 +156,11 @@ async function main() {
 
   console.log(`\nDone. ${total} cards imported.`);
 
+  // TCGdex lacks National Dex numbers for new sets, so fill them from card names
+  const { data: filled, error: dexError } = await supabase.rpc('fill_missing_dex');
+  if (dexError) console.error(`Dex backfill failed: ${dexError.message}`);
+  else console.log(`Filled missing National Dex numbers on ${filled} cards.`);
+
   if (failed.length > 0) {
     console.error(`Still failed: ${failed.map((s) => s.name).join(', ')}`);
     process.exitCode = 1; // marks the GitHub run red so you get an email

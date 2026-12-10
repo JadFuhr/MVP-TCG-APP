@@ -23,12 +23,14 @@ import Animated, {
   withTiming,
   ZoomIn,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GridSizePicker } from '../../components/GridSizePicker';
 import { PixelBar } from '../../components/PixelBar';
 import { RetroButton } from '../../components/RetroButton';
+import { gridLayout, GridSize, useGridSize } from '../../lib/binderPrefs';
 import { thumbUrl, variantLabel } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { colors, fonts } from '../../lib/theme';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type CardRow = {
   id: string;
@@ -47,12 +49,8 @@ type Slot = {
   owned: boolean;
 };
 
-
-
 // A card waiting in the tray to be filed
 type Filing = { cardId: string; variant: string; condition: string; qty: number };
-
-const PER_PAGE = 9;
 
 const SHORT: Record<string, string> = {
   normal: 'NORMAL',
@@ -88,6 +86,10 @@ export default function BinderPage() {
   const setId = params.setId;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+
+  const [gridSize, setGridSize] = useGridSize();
+  const layout = gridLayout(gridSize);
+  const perPage = layout.perPage;
 
   const [setName, setSetName] = useState('');
   const [series, setSeries] = useState('');
@@ -224,10 +226,10 @@ export default function BinderPage() {
     if (!filing || jumped.current || !cards) return;
     const index = slots.findIndex((s) => s.key === targetKey);
     if (index >= 0) {
-      setPage(Math.floor(index / PER_PAGE));
+      setPage(Math.floor(index / perPage));
       jumped.current = true;
     }
-  }, [filing, cards, slots, targetKey]);
+  }, [filing, cards, slots, targetKey, perPage]);
 
   // Retro blink for NEW PULL! and the target pocket
   useEffect(() => {
@@ -237,10 +239,18 @@ export default function BinderPage() {
   }, [filing, filed]);
 
   const ownedCount = slots.filter((s) => s.owned).length;
-  const pageCount = Math.max(1, Math.ceil(slots.length / PER_PAGE));
+  const pageCount = Math.max(1, Math.ceil(slots.length / perPage));
   const current = Math.min(page, pageCount - 1);
-  const pageSlots = slots.slice(current * PER_PAGE, current * PER_PAGE + PER_PAGE);
-  const fillers = PER_PAGE - pageSlots.length;
+  const pageSlots = slots.slice(current * perPage, current * perPage + perPage);
+  const fillers = perPage - pageSlots.length;
+
+  // Change page size, staying near the same cards
+  function changeGridSize(n: GridSize) {
+    const firstIndex = current * perPage;
+    setGridSize(n);
+    setPage(Math.floor(firstIndex / (n * n)));
+    jumped.current = false; // in filing mode, re-find the pocket
+  }
 
   // Slide the page out, swap it, slide the new one in
   function turn(dir: 1 | -1) {
@@ -311,7 +321,7 @@ export default function BinderPage() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       return;
     }
-      target.measureInWindow((x: number, y: number, w: number, h: number) => {
+    target.measureInWindow((x: number, y: number, w: number, h: number) => {
       const pad = 16; // a little forgiveness around the pocket
       const hit = absX >= x - pad && absX <= x + w + pad && absY >= y - pad && absY <= y + h + pad;
       if (!hit) {
@@ -336,7 +346,9 @@ export default function BinderPage() {
     }
     cardRef.current.measureInWindow((cx: number, cy: number, cw: number, ch: number) => {
       cardOrigin.current = { x: cx, y: cy, w: cw, h: ch };
-            targetRef.current?.measureInWindow((x: number, y: number, w: number, h: number) => handleDrop(x + w / 2, y + h / 2));
+      targetRef.current?.measureInWindow((x: number, y: number, w: number, h: number) =>
+        handleDrop(x + w / 2, y + h / 2)
+      );
     });
   }
 
@@ -413,8 +425,12 @@ export default function BinderPage() {
           ))}
         </View>
 
+        <GridSizePicker value={gridSize} onChange={changeGridSize} />
+
         <View style={styles.binder}>
-          <RNAnimated.View style={[styles.grid, { transform: [{ translateX: slide }] }]}>
+          <RNAnimated.View
+            style={[styles.grid, { rowGap: layout.rowGap, transform: [{ translateX: slide }] }]}
+          >
             {pageSlots.map((s) => {
               const isTarget = !filed && s.key === targetKey;
               return (
@@ -422,28 +438,45 @@ export default function BinderPage() {
                   key={s.key}
                   ref={isTarget ? targetRef : undefined}
                   collapsable={false}
-                  style={styles.slot}
+                  style={[styles.slot, { width: layout.slotWidth }]}
                   onPress={() => router.push({ pathname: '/card/[id]', params: { id: s.cardId } })}
                 >
                   {s.owned ? (
                     <Animated.View
                       entering={s.key === justFiled ? BounceIn.duration(450) : undefined}
-                      style={[styles.owned, isTarget && styles.ownedTarget, isTarget && dragging && tick && styles.targetGlow]}
+                      style={[
+                        styles.owned,
+                        { borderWidth: layout.border },
+                        isTarget && styles.ownedTarget,
+                        isTarget && dragging && tick && styles.targetGlow,
+                      ]}
                     >
                       <Image source={thumbUrl(s.image)} style={styles.cardImage} contentFit="cover" />
-                      {s.variant && <Text style={styles.variantTag}>{SHORT[s.variant] ?? s.variant}</Text>}
+                      {s.variant && layout.showTags && (
+                        <Text style={styles.variantTag}>{SHORT[s.variant] ?? s.variant}</Text>
+                      )}
                     </Animated.View>
                   ) : (
-                    <View style={[styles.empty, isTarget && styles.emptyTarget, isTarget && dragging && tick && styles.targetGlow]}>
-                      <Text style={styles.emptyNumber}>{s.number}</Text>
-                      {s.variant && <Text style={styles.emptyVariant}>{SHORT[s.variant] ?? s.variant}</Text>}
+                    <View
+                      style={[
+                        styles.empty,
+                        isTarget && styles.emptyTarget,
+                        isTarget && dragging && tick && styles.targetGlow,
+                      ]}
+                    >
+                      <Text style={[styles.emptyNumber, { fontSize: layout.numberSize }]} numberOfLines={1}>
+                        {s.number}
+                      </Text>
+                      {s.variant && layout.showTags && (
+                        <Text style={styles.emptyVariant}>{SHORT[s.variant] ?? s.variant}</Text>
+                      )}
                     </View>
                   )}
                 </Pressable>
               );
             })}
             {Array.from({ length: fillers }, (_, i) => (
-              <View key={`filler-${i}`} style={styles.slot} />
+              <View key={`filler-${i}`} style={[styles.slot, { width: layout.slotWidth }]} />
             ))}
           </RNAnimated.View>
         </View>
@@ -485,7 +518,8 @@ export default function BinderPage() {
                   {filing.qty > 1 ? ` ×${filing.qty}` : ''}
                 </Text>
                 <Text style={styles.trayHint} numberOfLines={2}>
-                  {trayError ?? `${variantLabel(filing.variant)} · ${filing.condition} · drag to pocket ${pendingCard?.number ?? ''}`}
+                  {trayError ??
+                    `${variantLabel(filing.variant)} · ${filing.condition} · drag to pocket ${pendingCard?.number ?? ''}`}
                 </Text>
                 <Pressable onPress={autoFile} disabled={saving} hitSlop={8}>
                   <Text style={styles.trayLink}>{saving ? 'FILING...' : 'FILE IT FOR ME >'}</Text>
@@ -551,9 +585,9 @@ const styles = StyleSheet.create({
     padding: 10,
     overflow: 'hidden',
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
-  slot: { width: '31.5%', aspectRatio: 0.716 },
-  owned: { flex: 1, borderWidth: 3, borderColor: colors.ink, backgroundColor: colors.cream },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  slot: { aspectRatio: 0.716 },
+  owned: { flex: 1, borderColor: colors.ink, backgroundColor: colors.cream },
   ownedTarget: { borderColor: colors.yellow },
   cardImage: { flex: 1 },
   variantTag: {
@@ -579,7 +613,7 @@ const styles = StyleSheet.create({
   },
   emptyTarget: { borderWidth: 3, borderStyle: 'solid', borderColor: colors.yellow },
   targetGlow: { backgroundColor: 'rgba(255, 224, 122, 0.35)' },
-  emptyNumber: { fontFamily: fonts.mono, fontSize: 22, color: colors.mint },
+  emptyNumber: { fontFamily: fonts.mono, color: colors.mint },
   emptyVariant: { fontFamily: fonts.mono, fontSize: 13, color: colors.lavender },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   navButton: {
@@ -605,7 +639,6 @@ const styles = StyleSheet.create({
     borderColor: colors.yellow,
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 28,
     zIndex: 10,
     elevation: 10,
     overflow: 'visible',
