@@ -35,7 +35,8 @@
         }
       ],
       "expo-image",
-      "expo-font"
+      "expo-font",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,

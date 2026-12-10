@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RetroButton } from '../../components/RetroButton';
@@ -14,6 +14,7 @@ type Card = {
   rarity: string | null;
   image_url: string | null;
   variants: Record<string, boolean> | null;
+  set_id: string;
   set_name: string;
   official_count: number | null;
 };
@@ -58,8 +59,6 @@ export default function CardDetail() {
   const [variant, setVariant] = useState('normal');
   const [condition, setCondition] = useState<string>('NM');
   const [qty, setQty] = useState(1);
-  const [adding, setAdding] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
 
   const loadOwned = useCallback(async () => {
     if (!id) return;
@@ -71,12 +70,13 @@ export default function CardDetail() {
     setOwned((data as Owned[]) ?? []);
   }, [id]);
 
+  // Card and prices load once
   useEffect(() => {
     if (!id) return;
     Promise.all([
       supabase
         .from('card_search')
-        .select('id, name, number, rarity, image_url, variants, set_name, official_count')
+        .select('id, name, number, rarity, image_url, variants, set_id, set_name, official_count')
         .eq('id', id)
         .single(),
       supabase
@@ -97,27 +97,23 @@ export default function CardDetail() {
         setVariant(first ?? 'normal');
       })
       .catch((err) => setError(String(err?.message ?? err)));
-    loadOwned();
-  }, [id, loadOwned]);
+  }, [id]);
 
-  async function add() {
+  // What you own reloads every time you return here (e.g. after filing in the binder)
+  useFocusEffect(
+    useCallback(() => {
+      loadOwned();
+    }, [loadOwned])
+  );
+
+  // Open the binder in filing mode: the card waits in the tray to be dragged into its pocket
+  function add() {
     if (!card) return;
-    setAdding(true);
-    setNote(null);
-    const { error } = await supabase.rpc('add_to_collection', {
-      p_card_id: card.id,
-      p_variant: variant,
-      p_condition: condition,
-      p_quantity: qty,
+    router.push({
+      pathname: '/binder/[setId]',
+      params: { setId: card.set_id, file: card.id, variant, condition, qty: String(qty) },
     });
-    setAdding(false);
-    if (error) {
-      setNote(error.message);
-      return;
-    }
-    setNote(`+${qty} CARD${qty > 1 ? 'S' : ''}!`);
     setQty(1);
-    loadOwned();
   }
 
   async function removeOne(entry: Owned) {
@@ -226,9 +222,8 @@ export default function CardDetail() {
         </View>
 
         <View style={{ marginTop: 6 }}>
-          <RetroButton label={adding ? 'ADDING...' : 'ADD TO COLLECTION'} onPress={add} disabled={adding} />
+          <RetroButton label="ADD TO COLLECTION" onPress={add} />
         </View>
-        {note && <Text style={styles.note}>{note}</Text>}
       </View>
     </ScrollView>
   );
@@ -298,5 +293,4 @@ const styles = StyleSheet.create({
     transform: [{ translateX: 2 }, { translateY: 2 }],
   },
   squareText: { fontFamily: fonts.pixel, fontSize: 14, color: colors.cream },
-  note: { fontFamily: fonts.pixel, fontSize: 12, color: colors.mint, textAlign: 'center', marginTop: 6 },
 });
