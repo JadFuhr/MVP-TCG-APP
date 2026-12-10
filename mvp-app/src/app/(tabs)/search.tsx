@@ -2,7 +2,10 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { supabase } from '../lib/supabase';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { euro, thumbUrl } from '../../lib/format';
+import { supabase } from '../../lib/supabase';
+import { colors, fonts } from '../../lib/theme';
 
 type Result = {
   id: string;
@@ -28,7 +31,7 @@ function numberVariants(n: string) {
   return Array.from(new Set([bare, bare.padStart(2, '0'), bare.padStart(3, '0')]));
 }
 
-export default function Search() {
+export default function SearchTab() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Result[]>([]);
   const [loading, setLoading] = useState(false);
@@ -74,15 +77,17 @@ export default function Search() {
   }, [query]);
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <Text style={styles.heading}>SEARCH</Text>
+
       <TextInput
         style={styles.input}
         value={query}
         onChangeText={setQuery}
         placeholder="Name or number, e.g. charizard 4"
+        placeholderTextColor={colors.lavender}
         autoCapitalize="none"
         autoCorrect={false}
-        autoFocus
         returnKeyType="search"
       />
       {error && <Text style={styles.error}>{error}</Text>}
@@ -91,12 +96,12 @@ export default function Search() {
         data={results}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingTop: 8, paddingBottom: 24 }}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator style={{ marginTop: 24 }} />
+            <ActivityIndicator color={colors.mint} style={{ marginTop: 24 }} />
           ) : (
-            <Text style={styles.empty}>{canSearch ? 'No cards found' : 'Type at least 2 letters'}</Text>
+            <Text style={styles.empty}>{canSearch ? 'NO CARDS FOUND' : 'TYPE AT LEAST 2 LETTERS'}</Text>
           )
         }
         renderItem={({ item }) => (
@@ -104,53 +109,51 @@ export default function Search() {
             style={styles.row}
             onPress={() => router.push({ pathname: '/card/[id]', params: { id: item.id } })}
           >
-            <Image
-              source={item.image_url ? item.image_url.replace('/high.webp', '/low.webp') : null}
-              style={styles.thumb}
-              contentFit="contain"
-              transition={150}
-            />
-            <View style={styles.info}>
+            <Image source={thumbUrl(item.image_url)} style={styles.thumb} contentFit="contain" transition={150} />
+            <View style={{ flex: 1, gap: 2 }}>
               <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
               <Text style={styles.meta} numberOfLines={1}>
                 {item.set_name} · {item.number}
                 {item.official_count ? `/${item.official_count}` : ''}
               </Text>
             </View>
-            <Text style={styles.price}>
-              {item.price_eur != null ? `€${Number(item.price_eur).toFixed(2)}` : '—'}
-            </Text>
+            <Text style={styles.price}>{euro(item.price_eur)}</Text>
           </Pressable>
         )}
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff', paddingHorizontal: 16, paddingTop: 12 },
+  screen: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 16 },
+  heading: { fontFamily: fonts.pixel, fontSize: 16, color: colors.cream, marginTop: 16, marginBottom: 14 },
   input: {
-    borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    marginBottom: 8,
+    backgroundColor: colors.ink,
+    borderWidth: 3,
+    borderColor: colors.border,
+    color: colors.cream,
+    fontFamily: fonts.mono,
+    fontSize: 22,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
-  error: { color: '#b3261e', marginBottom: 8 },
-  empty: { textAlign: 'center', color: '#666', marginTop: 24 },
+  error: { color: colors.pinkText, fontFamily: fonts.mono, fontSize: 18, marginTop: 6 },
+  empty: { fontFamily: fonts.pixel, fontSize: 10, color: colors.lavender, textAlign: 'center', marginTop: 32 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    backgroundColor: colors.panel,
+    borderWidth: 3,
+    borderColor: colors.ink,
+    borderRightWidth: 5,
+    borderBottomWidth: 5,
+    padding: 8,
+    marginBottom: 10,
   },
-  thumb: { width: 44, height: 62, borderRadius: 4, backgroundColor: '#f2f2f2' },
-  info: { flex: 1, gap: 2 },
-  name: { fontSize: 16, fontWeight: '600' },
-  meta: { fontSize: 13, color: '#666' },
-  price: { fontSize: 15, fontWeight: '600' },
+  thumb: { width: 44, height: 62, backgroundColor: colors.ink, borderWidth: 2, borderColor: colors.ink },
+  name: { fontFamily: fonts.mono, fontSize: 24, color: colors.cream },
+  meta: { fontFamily: fonts.mono, fontSize: 18, color: colors.lavender },
+  price: { fontFamily: fonts.mono, fontSize: 22, color: colors.yellow },
 });

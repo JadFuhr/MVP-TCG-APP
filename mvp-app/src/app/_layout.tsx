@@ -1,28 +1,41 @@
+import { PressStart2P_400Regular } from '@expo-google-fonts/press-start-2p';
+import { VT323_400Regular } from '@expo-google-fonts/vt323';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { colors, fonts } from '../lib/theme';
 
 function RootNavigator() {
   const { session, loading } = useAuth();
+  const [fontsLoaded, fontError] = useFonts({ PressStart2P_400Regular, VT323_400Regular });
 
-  if (loading) {
+  if (loading || (!fontsLoaded && !fontError)) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.bg }}>
+        <ActivityIndicator color={colors.mint} />
       </View>
     );
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.ink },
+        headerTintColor: colors.cream,
+        headerTitleStyle: { fontFamily: fonts.pixel, fontSize: 12 },
+        headerShadowVisible: false,
+        contentStyle: { backgroundColor: colors.bg },
+      }}
+    >
       <Stack.Protected guard={!!session}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="collection" options={{ headerShown: true, title: 'My collection' }} />
-        <Stack.Screen name="search" options={{ headerShown: true, title: 'Search cards' }} />
-        <Stack.Screen name="card/[id]" options={{ headerShown: true, title: '' }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="binder/[setId]" options={{ title: '' }} />
+        <Stack.Screen name="card/[id]" options={{ title: '' }} />
+        <Stack.Screen name="collection" options={{ title: 'COLLECTION' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
-        <Stack.Screen name="sign_in" />
+        <Stack.Screen name="sign_in" options={{ headerShown: false }} />
       </Stack.Protected>
     </Stack>
   );

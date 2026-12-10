@@ -1,0 +1,73 @@
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { RetroButton } from '../../components/RetroButton';
+import { useAuth } from '../../lib/auth';
+import { supabase } from '../../lib/supabase';
+import { colors, fonts } from '../../lib/theme';
+
+export default function MeTab() {
+  const { session } = useAuth();
+  const [username, setUsername] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!session) return;
+    supabase
+      .from('profiles')
+      .select('username')
+      .eq('id', session.user.id)
+      .single()
+      .then(({ data }) => setUsername(data?.username ?? null));
+  }, [session]);
+
+  return (
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <Text style={styles.heading}>PLAYER</Text>
+
+      <View style={styles.card}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{(username ?? '?').slice(0, 2).toUpperCase()}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name} numberOfLines={1}>@{username ?? '...'}</Text>
+          <Text style={styles.email} numberOfLines={1}>{session?.user.email}</Text>
+        </View>
+      </View>
+
+      <View style={{ gap: 14 }}>
+        <RetroButton label="MY COLLECTION" onPress={() => router.push('/collection')} />
+        <RetroButton label="SIGN OUT" variant="secondary" onPress={() => supabase.auth.signOut()} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 16 },
+  heading: { fontFamily: fonts.pixel, fontSize: 16, color: colors.cream, marginTop: 16, marginBottom: 14 },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: colors.panel,
+    borderWidth: 3,
+    borderColor: colors.ink,
+    borderRightWidth: 6,
+    borderBottomWidth: 6,
+    padding: 14,
+    marginBottom: 24,
+  },
+  avatar: {
+    width: 56,
+    height: 56,
+    backgroundColor: colors.mint,
+    borderWidth: 3,
+    borderColor: colors.ink,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { fontFamily: fonts.pixel, fontSize: 14, color: colors.ink },
+  name: { fontFamily: fonts.mono, fontSize: 28, color: colors.cream },
+  email: { fontFamily: fonts.mono, fontSize: 18, color: colors.lavender },
+});

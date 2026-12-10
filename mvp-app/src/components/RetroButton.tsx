@@ -1,0 +1,44 @@
+import { Pressable, StyleSheet, Text } from 'react-native';
+import { colors, fonts } from '../lib/theme';
+
+type Props = {
+  label: string;
+  onPress: () => void;
+  variant?: 'primary' | 'secondary';
+};
+
+export function RetroButton({ label, onPress, variant = 'primary' }: Props) {
+  const primary = variant === 'primary';
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        primary ? styles.primary : styles.secondary,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Text style={[styles.text, { color: primary ? colors.ink : colors.cream }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: {
+    minHeight: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderRightWidth: 6,
+    borderBottomWidth: 6,
+    paddingHorizontal: 16,
+  },
+  primary: { backgroundColor: colors.pink, borderColor: colors.ink },
+  secondary: { backgroundColor: colors.panel, borderColor: colors.ink },
+  pressed: {
+    borderRightWidth: 3,
+    borderBottomWidth: 3,
+    transform: [{ translateX: 3 }, { translateY: 3 }],
+  },
+  text: { fontFamily: fonts.mono, fontSize: 24 },
+});
