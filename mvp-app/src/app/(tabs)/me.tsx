@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RetroButton } from '../../components/RetroButton';
@@ -11,15 +11,18 @@ export default function MeTab() {
   const { session } = useAuth();
   const [username, setUsername] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!session) return;
-    supabase
-      .from('profiles')
-      .select('username')
-      .eq('id', session.user.id)
-      .single()
-      .then(({ data }) => setUsername(data?.username ?? null));
-  }, [session]);
+  // Reload on focus, so a changed username shows straight away
+  useFocusEffect(
+    useCallback(() => {
+      if (!session) return;
+      supabase
+        .from('profiles')
+        .select('username')
+        .eq('id', session.user.id)
+        .single()
+        .then(({ data }) => setUsername(data?.username ?? null));
+    }, [session])
+  );
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
@@ -37,6 +40,7 @@ export default function MeTab() {
 
       <View style={{ gap: 14 }}>
         <RetroButton label="MY COLLECTION" onPress={() => router.push('/collection')} />
+        <RetroButton label="SETTINGS" variant="secondary" onPress={() => router.push('/settings')} />
         <RetroButton label="SIGN OUT" variant="secondary" onPress={() => supabase.auth.signOut()} />
       </View>
     </SafeAreaView>
