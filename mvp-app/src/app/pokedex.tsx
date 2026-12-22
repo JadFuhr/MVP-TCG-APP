@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { GridSizePicker } from '../components/GridSizePicker';
 import { PixelBar } from '../components/PixelBar';
 import { gridLayout, GridSize, useGridSize } from '../lib/binderPrefs';
@@ -151,6 +152,16 @@ export default function Pokedex() {
     });
   }
 
+  // Swipe left or right on the binder to turn pages
+  const swipe = Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetX([-20, 20]) // only starts after 20px sideways
+    .failOffsetY([-15, 15]) // gives up if you're scrolling up or down
+    .onEnd((e) => {
+      if (e.translationX < -50 || e.velocityX < -500) turn(1);
+      else if (e.translationX > 50 || e.velocityX > 500) turn(-1);
+    });
+
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.container}>
       <View style={styles.progressRow}>
@@ -178,46 +189,48 @@ export default function Pokedex() {
 
       <GridSizePicker value={gridSize} onChange={changeGridSize} />
 
-      <View style={styles.binder}>
-        <Animated.View style={[styles.grid, { rowGap: layout.rowGap, transform: [{ translateX: slide }] }]}>
-          {pagePockets.map((p) => (
-            <Pressable
-              key={p.dex}
-              style={[
-                styles.slot,
-                { width: layout.slotWidth },
-                (p.dex < region.start || p.dex > region.end) && styles.outside,
-              ]}
-              onPress={() =>
-                p.cardId
-                  ? router.push({ pathname: '/card/[id]', params: { id: p.cardId } })
-                  : router.navigate({ pathname: '/search', params: { q: p.name } })
-              }
-            >
-              {p.cardId ? (
-                <View style={[styles.owned, { borderWidth: layout.border }]}>
-                  <Image source={thumbUrl(p.image)} style={{ flex: 1 }} contentFit="cover" />
-                  {layout.showTags && <Text style={styles.tag}>{dexLabel(p.dex)}</Text>}
-                </View>
-              ) : (
-                <View style={styles.empty}>
-                  <Text style={[styles.emptyNumber, { fontSize: layout.numberSize }]} numberOfLines={1}>
-                    {layout.showTags ? dexLabel(p.dex) : p.dex}
-                  </Text>
-                  {layout.showTags && (
-                    <Text style={styles.emptyName} numberOfLines={2}>
-                      {p.name}
+      <GestureDetector gesture={swipe}>
+        <View style={styles.binder}>
+          <Animated.View style={[styles.grid, { rowGap: layout.rowGap, transform: [{ translateX: slide }] }]}>
+            {pagePockets.map((p) => (
+              <Pressable
+                key={p.dex}
+                style={[
+                  styles.slot,
+                  { width: layout.slotWidth },
+                  (p.dex < region.start || p.dex > region.end) && styles.outside,
+                ]}
+                onPress={() =>
+                  p.cardId
+                    ? router.push({ pathname: '/card/[id]', params: { id: p.cardId } })
+                    : router.navigate({ pathname: '/search', params: { q: p.name } })
+                }
+              >
+                {p.cardId ? (
+                  <View style={[styles.owned, { borderWidth: layout.border }]}>
+                    <Image source={thumbUrl(p.image)} style={{ flex: 1 }} contentFit="cover" />
+                    {layout.showTags && <Text style={styles.tag}>{dexLabel(p.dex)}</Text>}
+                  </View>
+                ) : (
+                  <View style={styles.empty}>
+                    <Text style={[styles.emptyNumber, { fontSize: layout.numberSize }]} numberOfLines={1}>
+                      {layout.showTags ? dexLabel(p.dex) : p.dex}
                     </Text>
-                  )}
-                </View>
-              )}
-            </Pressable>
-          ))}
-          {Array.from({ length: fillers }, (_, i) => (
-            <View key={`filler-${i}`} style={[styles.slot, { width: layout.slotWidth }]} />
-          ))}
-        </Animated.View>
-      </View>
+                    {layout.showTags && (
+                      <Text style={styles.emptyName} numberOfLines={2}>
+                        {p.name}
+                      </Text>
+                    )}
+                  </View>
+                )}
+              </Pressable>
+            ))}
+            {Array.from({ length: fillers }, (_, i) => (
+              <View key={`filler-${i}`} style={[styles.slot, { width: layout.slotWidth }]} />
+            ))}
+          </Animated.View>
+        </View>
+      </GestureDetector>
 
       <View style={styles.nav}>
         <Pressable

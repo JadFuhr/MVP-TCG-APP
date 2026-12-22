@@ -352,6 +352,7 @@ export default function BinderPage() {
     });
   }
 
+  // Dragging the new card from the tray
   const pan = Gesture.Pan()
     .runOnJS(true)
     .enabled(!!filing && !filed && !saving)
@@ -374,6 +375,17 @@ export default function BinderPage() {
     .onFinalize((_e, success) => {
       setDragging(false);
       if (!success) springBack();
+    });
+
+  // Swipe left or right on the binder to turn pages
+  const swipe = Gesture.Pan()
+    .runOnJS(true)
+    .enabled(!dragging)
+    .activeOffsetX([-20, 20]) // only starts after 20px sideways
+    .failOffsetY([-15, 15]) // gives up if you're scrolling up or down
+    .onEnd((e) => {
+      if (e.translationX < -50 || e.velocityX < -500) turn(1);
+      else if (e.translationX > 50 || e.velocityX > 500) turn(-1);
     });
 
   if (error) {
@@ -427,59 +439,61 @@ export default function BinderPage() {
 
         <GridSizePicker value={gridSize} onChange={changeGridSize} />
 
-        <View style={styles.binder}>
-          <RNAnimated.View
-            style={[styles.grid, { rowGap: layout.rowGap, transform: [{ translateX: slide }] }]}
-          >
-            {pageSlots.map((s) => {
-              const isTarget = !filed && s.key === targetKey;
-              return (
-                <Pressable
-                  key={s.key}
-                  ref={isTarget ? targetRef : undefined}
-                  collapsable={false}
-                  style={[styles.slot, { width: layout.slotWidth }]}
-                  onPress={() => router.push({ pathname: '/card/[id]', params: { id: s.cardId } })}
-                >
-                  {s.owned ? (
-                    <Animated.View
-                      entering={s.key === justFiled ? BounceIn.duration(450) : undefined}
-                      style={[
-                        styles.owned,
-                        { borderWidth: layout.border },
-                        isTarget && styles.ownedTarget,
-                        isTarget && dragging && tick && styles.targetGlow,
-                      ]}
-                    >
-                      <Image source={thumbUrl(s.image)} style={styles.cardImage} contentFit="cover" />
-                      {s.variant && layout.showTags && (
-                        <Text style={styles.variantTag}>{SHORT[s.variant] ?? s.variant}</Text>
-                      )}
-                    </Animated.View>
-                  ) : (
-                    <View
-                      style={[
-                        styles.empty,
-                        isTarget && styles.emptyTarget,
-                        isTarget && dragging && tick && styles.targetGlow,
-                      ]}
-                    >
-                      <Text style={[styles.emptyNumber, { fontSize: layout.numberSize }]} numberOfLines={1}>
-                        {s.number}
-                      </Text>
-                      {s.variant && layout.showTags && (
-                        <Text style={styles.emptyVariant}>{SHORT[s.variant] ?? s.variant}</Text>
-                      )}
-                    </View>
-                  )}
-                </Pressable>
-              );
-            })}
-            {Array.from({ length: fillers }, (_, i) => (
-              <View key={`filler-${i}`} style={[styles.slot, { width: layout.slotWidth }]} />
-            ))}
-          </RNAnimated.View>
-        </View>
+        <GestureDetector gesture={swipe}>
+          <View style={styles.binder}>
+            <RNAnimated.View
+              style={[styles.grid, { rowGap: layout.rowGap, transform: [{ translateX: slide }] }]}
+            >
+              {pageSlots.map((s) => {
+                const isTarget = !filed && s.key === targetKey;
+                return (
+                  <Pressable
+                    key={s.key}
+                    ref={isTarget ? targetRef : undefined}
+                    collapsable={false}
+                    style={[styles.slot, { width: layout.slotWidth }]}
+                    onPress={() => router.push({ pathname: '/card/[id]', params: { id: s.cardId } })}
+                  >
+                    {s.owned ? (
+                      <Animated.View
+                        entering={s.key === justFiled ? BounceIn.duration(450) : undefined}
+                        style={[
+                          styles.owned,
+                          { borderWidth: layout.border },
+                          isTarget && styles.ownedTarget,
+                          isTarget && dragging && tick && styles.targetGlow,
+                        ]}
+                      >
+                        <Image source={thumbUrl(s.image)} style={styles.cardImage} contentFit="cover" />
+                        {s.variant && layout.showTags && (
+                          <Text style={styles.variantTag}>{SHORT[s.variant] ?? s.variant}</Text>
+                        )}
+                      </Animated.View>
+                    ) : (
+                      <View
+                        style={[
+                          styles.empty,
+                          isTarget && styles.emptyTarget,
+                          isTarget && dragging && tick && styles.targetGlow,
+                        ]}
+                      >
+                        <Text style={[styles.emptyNumber, { fontSize: layout.numberSize }]} numberOfLines={1}>
+                          {s.number}
+                        </Text>
+                        {s.variant && layout.showTags && (
+                          <Text style={styles.emptyVariant}>{SHORT[s.variant] ?? s.variant}</Text>
+                        )}
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+              {Array.from({ length: fillers }, (_, i) => (
+                <View key={`filler-${i}`} style={[styles.slot, { width: layout.slotWidth }]} />
+              ))}
+            </RNAnimated.View>
+          </View>
+        </GestureDetector>
 
         <View style={styles.nav}>
           <Pressable

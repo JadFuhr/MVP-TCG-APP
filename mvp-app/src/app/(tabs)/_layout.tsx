@@ -1,6 +1,7 @@
 import { router, Tabs } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { requestSearchReset } from '../../lib/searchReset';
 import { colors, fonts } from '../../lib/theme';
 
 const TABS: Record<string, { label: string; href: '/' | '/search' | '/trade' | '/me' }> = {
@@ -28,7 +29,10 @@ export default function TabLayout() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: focused }}
                 onPress={() => {
-                  if (!focused) router.navigate(tab.href as any);
+                  if (focused) return;
+                  // Arriving at SEARCH from the tab bar always starts a fresh search
+                  if (route.name === 'search') requestSearchReset();
+                  router.navigate(tab.href as any);
                 }}
                 style={[styles.tab, focused && styles.tabActive]}
               >

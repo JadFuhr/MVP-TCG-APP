@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { euro, thumbUrl } from '../../lib/format';
+import { takeSearchReset } from '../../lib/searchReset';
 import { supabase } from '../../lib/supabase';
 import { colors, fonts } from '../../lib/theme';
 
@@ -42,6 +43,18 @@ export default function SearchTab() {
   useEffect(() => {
     if (q) setQuery(q);
   }, [q]);
+
+  // Coming in from the SEARCH tab button? Start fresh.
+  // (Coming back from a card page leaves your search as it was.)
+  useFocusEffect(
+    useCallback(() => {
+      if (takeSearchReset()) {
+        setQuery('');
+        setResults([]);
+        setError(null);
+      }
+    }, [])
+  );
 
   const parsed = parseQuery(query);
   const canSearch = parsed.name.length >= 2 || !!parsed.number;
@@ -162,4 +175,4 @@ const styles = StyleSheet.create({
   name: { fontFamily: fonts.mono, fontSize: 24, color: colors.cream },
   meta: { fontFamily: fonts.mono, fontSize: 18, color: colors.lavender },
   price: { fontFamily: fonts.mono, fontSize: 22, color: colors.yellow },
-});
+}); 
