@@ -4,6 +4,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { BadgeToaster } from '../components/BadgeToaster';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { colors, fonts } from '../lib/theme';
 
@@ -36,6 +37,7 @@ function RootNavigator() {
         <Stack.Screen name="collection" options={{ title: 'COLLECTION' }} />
         <Stack.Screen name="pokedex" options={{ title: 'NATIONAL DEX' }} />
         <Stack.Screen name="settings" options={{ title: 'SETTINGS' }} />
+        <Stack.Screen name="badges" options={{ title: 'BADGES' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign_in" options={{ headerShown: false }} />
@@ -49,6 +51,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <AuthProvider>
         <RootNavigator />
+        <BadgeToaster />
       </AuthProvider>
     </GestureHandlerRootView>
   );

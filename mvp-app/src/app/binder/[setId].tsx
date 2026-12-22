@@ -31,6 +31,7 @@ import { gridLayout, GridSize, useGridSize } from '../../lib/binderPrefs';
 import { thumbUrl, variantLabel } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { colors, fonts } from '../../lib/theme';
+import { checkForNewBadges } from '../../lib/badges';
 
 type CardRow = {
   id: string;
@@ -311,6 +312,7 @@ export default function BinderPage() {
     setFiled(true);
     setShowPop(true);
     setTimeout(() => setShowPop(false), 1200);
+    setTimeout(() => checkForNewBadges(), 100); // check for badges after a short delay
   }
 
   // Was the card dropped on its pocket? If so, fly it in and save.

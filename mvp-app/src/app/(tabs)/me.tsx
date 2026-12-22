@@ -10,8 +10,9 @@ import { colors, fonts } from '../../lib/theme';
 export default function MeTab() {
   const { session } = useAuth();
   const [username, setUsername] = useState<string | null>(null);
+  const [badgeCount, setBadgeCount] = useState<number | null>(null);
 
-  // Reload on focus, so a changed username shows straight away
+  // Reload on focus, so a changed username or new badges show straight away
   useFocusEffect(
     useCallback(() => {
       if (!session) return;
@@ -21,6 +22,10 @@ export default function MeTab() {
         .eq('id', session.user.id)
         .single()
         .then(({ data }) => setUsername(data?.username ?? null));
+      supabase
+        .from('user_badges')
+        .select('badge_id', { count: 'exact', head: true })
+        .then(({ count }) => setBadgeCount(count ?? 0));
     }, [session])
   );
 
@@ -35,11 +40,17 @@ export default function MeTab() {
         <View style={{ flex: 1 }}>
           <Text style={styles.name} numberOfLines={1}>@{username ?? '...'}</Text>
           <Text style={styles.email} numberOfLines={1}>{session?.user.email}</Text>
+          {badgeCount !== null && (
+            <Text style={styles.badges}>
+              {badgeCount} {badgeCount === 1 ? 'BADGE' : 'BADGES'}
+            </Text>
+          )}
         </View>
       </View>
 
       <View style={{ gap: 14 }}>
         <RetroButton label="MY COLLECTION" onPress={() => router.push('/collection')} />
+        <RetroButton label="BADGES" onPress={() => router.push('/badges')} />
         <RetroButton label="SETTINGS" variant="secondary" onPress={() => router.push('/settings')} />
         <RetroButton label="SIGN OUT" variant="secondary" onPress={() => supabase.auth.signOut()} />
       </View>
@@ -74,4 +85,5 @@ const styles = StyleSheet.create({
   avatarText: { fontFamily: fonts.pixel, fontSize: 14, color: colors.ink },
   name: { fontFamily: fonts.mono, fontSize: 28, color: colors.cream },
   email: { fontFamily: fonts.mono, fontSize: 18, color: colors.lavender },
+  badges: { fontFamily: fonts.pixel, fontSize: 9, color: colors.yellow, marginTop: 4 },
 });
