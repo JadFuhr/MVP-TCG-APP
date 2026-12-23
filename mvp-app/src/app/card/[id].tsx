@@ -183,6 +183,14 @@ export default function CardDetail() {
         {updated && <Text style={styles.small}>Updated {new Date(updated).toLocaleDateString('en-IE')}</Text>}
       </View>
 
+      <View style={{ marginTop: 12 }}>
+        <RetroButton
+          label="WORTH GRADING?"
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/grading', params: { cardId: card.id } })}
+        />
+      </View>
+
       {owned.length > 0 && (
         <View style={styles.panel}>
           <Text style={styles.panelTitle}>IN YOUR BINDER ({ownedTotal})</Text>
