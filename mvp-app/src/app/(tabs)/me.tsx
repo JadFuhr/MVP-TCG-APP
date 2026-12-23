@@ -50,6 +50,7 @@ export default function MeTab() {
 
       <View style={{ gap: 14 }}>
         <RetroButton label="MY COLLECTION" onPress={() => router.push('/collection')} />
+        <RetroButton label="SEALED PRODUCTS" onPress={() => router.push('/sealed')} />
         <RetroButton label="BADGES" onPress={() => router.push('/badges')} />
         <RetroButton label="SETTINGS" variant="secondary" onPress={() => router.push('/settings')} />
         <RetroButton label="SIGN OUT" variant="secondary" onPress={() => supabase.auth.signOut()} />

@@ -38,6 +38,8 @@ function RootNavigator() {
         <Stack.Screen name="pokedex" options={{ title: 'NATIONAL DEX' }} />
         <Stack.Screen name="settings" options={{ title: 'SETTINGS' }} />
         <Stack.Screen name="badges" options={{ title: 'BADGES' }} />
+        <Stack.Screen name="sealed/index" options={{ title: 'SEALED' }} />
+        <Stack.Screen name="sealed/edit" options={{ title: '' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign_in" options={{ headerShown: false }} />
