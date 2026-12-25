@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../lib/supabase';
@@ -39,6 +39,20 @@ function SmallButton({
       ]}
     >
       <Text style={styles.smallText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// Tap a name to open their profile
+function UserName({ username }: { username: string }) {
+  return (
+    <Pressable
+      style={{ flex: 1 }}
+      hitSlop={6}
+      accessibilityRole="link"
+      onPress={() => router.push({ pathname: '/user/[username]' as any, params: { username } })}
+    >
+      <Text style={styles.name} numberOfLines={1}>@{username}</Text>
     </Pressable>
   );
 }
@@ -159,7 +173,7 @@ export default function Friends() {
         {query.trim().length >= 2 && found.length === 0 && <Text style={styles.muted}>No collectors found</Text>}
         {found.map((u) => (
           <View key={u.id} style={styles.row}>
-            <Text style={styles.name} numberOfLines={1}>@{u.username}</Text>
+            <UserName username={u.username} />
             {actionFor(u)}
           </View>
         ))}
@@ -172,10 +186,10 @@ export default function Friends() {
           <Text style={styles.panelTitle}>REQUESTS ({incoming.length})</Text>
           {incoming.map((r) => (
             <View key={r.friendship_id} style={styles.row}>
-              <Text style={styles.name} numberOfLines={1}>@{r.username}</Text>
+              <UserName username={r.username} />
               <View style={styles.actions}>
                 <SmallButton label="ACCEPT" tone="mint" onPress={() => respond(r, true)} disabled={busy} />
-                <SmallButton label="REJECT" tone="pink" onPress={() => respond(r, false)} disabled={busy} />
+                <SmallButton label="NO" tone="pink" onPress={() => respond(r, false)} disabled={busy} />
               </View>
             </View>
           ))}
@@ -187,7 +201,7 @@ export default function Friends() {
         {friends.length === 0 && <Text style={styles.muted}>Search for a username above to add your first friend.</Text>}
         {friends.map((r) => (
           <View key={r.friendship_id} style={styles.row}>
-            <Text style={styles.name} numberOfLines={1}>@{r.username}</Text>
+            <UserName username={r.username} />
             <SmallButton label="REMOVE" onPress={() => remove(r)} disabled={busy} />
           </View>
         ))}
@@ -198,7 +212,7 @@ export default function Friends() {
           <Text style={styles.panelTitle}>SENT ({outgoing.length})</Text>
           {outgoing.map((r) => (
             <View key={r.friendship_id} style={styles.row}>
-              <Text style={styles.name} numberOfLines={1}>@{r.username}</Text>
+              <UserName username={r.username} />
               <SmallButton label="CANCEL" onPress={() => remove(r)} disabled={busy} />
             </View>
           ))}
@@ -231,7 +245,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 44 },
-  name: { flex: 1, fontFamily: fonts.mono, fontSize: 24, color: colors.cream },
+  name: { fontFamily: fonts.mono, fontSize: 24, color: colors.cream, textDecorationLine: 'underline' },
   actions: { flexDirection: 'row', gap: 8 },
   muted: { fontFamily: fonts.mono, fontSize: 18, color: colors.lavender },
   message: { fontFamily: fonts.mono, fontSize: 19, color: colors.yellow },

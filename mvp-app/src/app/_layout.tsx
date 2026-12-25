@@ -42,6 +42,8 @@ function RootNavigator() {
         <Stack.Screen name="sealed/edit" options={{ title: '' }} />
         <Stack.Screen name="grading" options={{ title: 'GRADING' }} />
         <Stack.Screen name="friends" options={{ title: 'FRIENDS' }} />
+        <Stack.Screen name="user/[username]" options={{ title: 'PROFILE' }} />
+        <Stack.Screen name="view-binder" options={{ title: '' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign_in" options={{ headerShown: false }} />
