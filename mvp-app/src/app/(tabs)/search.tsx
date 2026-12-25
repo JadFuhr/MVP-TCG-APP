@@ -8,6 +8,7 @@ import Animated, { FadeOut, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RetroButton } from '../../components/RetroButton';
 import { checkForNewBadges } from '../../lib/badges';
+import { startFileQueue } from '../../lib/fileQueue';
 import { euro, thumbUrl } from '../../lib/format';
 import { takeSearchReset } from '../../lib/searchReset';
 import { supabase } from '../../lib/supabase';
@@ -18,6 +19,7 @@ type Result = {
   name: string;
   number: string;
   image_url: string | null;
+  set_id: string;
   set_name: string;
   official_count: number | null;
   price_eur: number | null;
@@ -68,7 +70,7 @@ function ResultRow({ item, ownedQty, picking, picked, onOpen, onPick, onLongPres
         onAdd(item);
       }}
     >
-      <Text style={styles.actionTextDark}>+ ADD</Text>
+      <Text style={styles.actionText}>+ ADD</Text>
     </Pressable>
   );
 
@@ -82,7 +84,7 @@ function ResultRow({ item, ownedQty, picking, picked, onOpen, onPick, onLongPres
         onDelete(item);
       }}
     >
-      <Text style={styles.actionTextLight}>DELETE</Text>
+      <Text style={styles.actionText}>DELETE</Text>
     </Pressable>
   );
 
@@ -162,7 +164,7 @@ export default function SearchTab() {
   }, []);
 
   // Coming in from the SEARCH tab button? Start fresh.
-  // Coming back from a card page? Keep the search, refresh what you own.
+  // Coming back from a card page or binder? Keep the search, refresh what you own.
   useFocusEffect(
     useCallback(() => {
       if (takeSearchReset()) {
@@ -195,7 +197,7 @@ export default function SearchTab() {
     const timer = setTimeout(async () => {
       let request = supabase
         .from('card_search')
-        .select('id, name, number, image_url, set_name, official_count, price_eur, variants')
+        .select('id, name, number, image_url, set_id, set_name, official_count, price_eur, variants')
         .order('release_date', { ascending: false, nullsFirst: false })
         .limit(50);
 
@@ -292,6 +294,7 @@ export default function SearchTab() {
     setPicked({ [item.id]: item });
   }
 
+  // Add every picked card straight in
   async function fileAll() {
     if (busy || !picking) return;
     setBusy(true);
@@ -325,6 +328,24 @@ export default function SearchTab() {
       setTimeout(() => checkForNewBadges(), 1300);
     }
     if (failed > 0) Alert.alert('Some cards were not added', `${failed} card(s) failed. They're still picked, so try again.`);
+  }
+
+  // File the picked cards yourself, binder by binder
+  function fileInBinders() {
+    if (busy || !picking) return;
+    const groups: { setId: string; cards: { cardId: string; variant: string; condition: string; qty: number }[] }[] = [];
+    for (const item of pickedList) {
+      let group = groups.find((g) => g.setId === item.set_id);
+      if (!group) {
+        group = { setId: item.set_id, cards: [] };
+        groups.push(group);
+      }
+      group.cards.push({ cardId: item.id, variant: defaultVariant(item.variants), condition: 'NM', qty: 1 });
+    }
+    const first = startFileQueue(groups);
+    if (!first) return;
+    setPicked({});
+    router.push({ pathname: '/binder/[setId]', params: { setId: first, queue: '1' } });
   }
 
   return (
@@ -377,14 +398,19 @@ export default function SearchTab() {
 
       {picking && (
         <View style={styles.pickBar}>
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={styles.pickTop}>
             <Text style={styles.pickCount}>{pickedList.length} PICKED</Text>
             <Pressable onPress={() => setPicked({})} hitSlop={8} disabled={busy}>
               <Text style={styles.pickClear}>CLEAR</Text>
             </Pressable>
           </View>
-          <View style={{ width: 150 }}>
-            <RetroButton label={busy ? 'FILING...' : 'FILE ALL'} onPress={fileAll} disabled={busy} />
+          <View style={styles.pickButtons}>
+            <View style={{ flex: 1 }}>
+              <RetroButton label={busy ? 'FILING...' : 'FILE ALL'} onPress={fileAll} disabled={busy} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <RetroButton label="IN BINDERS" variant="secondary" onPress={fileInBinders} disabled={busy} />
+            </View>
           </View>
         </View>
       )}
@@ -452,12 +478,9 @@ const styles = StyleSheet.create({
   },
   actionAdd: { backgroundColor: colors.mint },
   actionDelete: { backgroundColor: colors.pink },
-  actionTextDark: { fontFamily: fonts.pixel, fontSize: 10, color: colors.ink },
-  actionTextLight: { fontFamily: fonts.pixel, fontSize: 10, color: colors.ink },
+  actionText: { fontFamily: fonts.pixel, fontSize: 10, color: colors.ink },
   pickBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    gap: 10,
     backgroundColor: colors.ink,
     borderTopWidth: 3,
     borderColor: colors.yellow,
@@ -465,6 +488,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
+  pickTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pickButtons: { flexDirection: 'row', gap: 10 },
   pickCount: { fontFamily: fonts.pixel, fontSize: 12, color: colors.yellow },
   pickClear: { fontFamily: fonts.mono, fontSize: 19, color: colors.mint },
   popOverlay: {

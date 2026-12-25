@@ -27,11 +27,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GridSizePicker } from '../../components/GridSizePicker';
 import { PixelBar } from '../../components/PixelBar';
 import { RetroButton } from '../../components/RetroButton';
+import { checkForNewBadges } from '../../lib/badges';
 import { gridLayout, GridSize, useGridSize } from '../../lib/binderPrefs';
+import { finishQueuedSet, nextQueuedSetId, peekQueuedSet } from '../../lib/fileQueue';
 import { thumbUrl, variantLabel } from '../../lib/format';
 import { supabase } from '../../lib/supabase';
 import { colors, fonts } from '../../lib/theme';
-import { checkForNewBadges } from '../../lib/badges';
 
 type CardRow = {
   id: string;
@@ -83,8 +84,10 @@ export default function BinderPage() {
     variant?: string;
     condition?: string;
     qty?: string;
+    queue?: string;
   }>();
   const setId = params.setId;
+  const fromQueue = !!params.queue;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -100,20 +103,32 @@ export default function BinderPage() {
   const [page, setPage] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  // Filing mode: set when you arrive from a card's ADD button
-  const [filing] = useState<Filing | null>(() =>
-    params.file
-      ? {
+  // Filing mode: one card from a card page, or several queued from search
+  const [queue] = useState<Filing[]>(() => {
+    if (params.queue && params.setId) return peekQueuedSet(params.setId);
+    if (params.file) {
+      return [
+        {
           cardId: params.file,
           variant: params.variant ?? 'normal',
           condition: params.condition ?? 'NM',
           qty: Math.max(1, Number(params.qty) || 1),
-        }
-      : null
-  );
-  const [filed, setFiled] = useState(false);
+        },
+      ];
+    }
+    return [];
+  });
+  const [index, setIndex] = useState(0);
+  const filingMode = queue.length > 0;
+  const allDone = filingMode && index >= queue.length;
+  const filing: Filing | null = queue[index] ?? null;
+  const totalQty = queue.reduce((sum, f) => sum + f.qty, 0);
+  const remainingAfter = Math.max(0, queue.length - index - 1);
+  const nextSet = fromQueue && setId ? nextQueuedSetId(setId) : null;
+
   const [justFiled, setJustFiled] = useState<string | null>(null);
   const [showPop, setShowPop] = useState(false);
+  const [popText, setPopText] = useState('');
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
   const [trayError, setTrayError] = useState<string | null>(null);
@@ -221,23 +236,24 @@ export default function BinderPage() {
 
   const targetKey = filing ? (mode === 'standard' ? filing.cardId : `${filing.cardId}:${filing.variant}`) : null;
   const pendingCard = filing && cards ? cards.find((c) => c.id === filing.cardId) ?? null : null;
+  const firstCardName = queue[0] && cards ? cards.find((c) => c.id === queue[0].cardId)?.name ?? 'Card' : 'Card';
 
-  // Jump straight to the page with the card's pocket
+  // Jump straight to the page with the current card's pocket
   useEffect(() => {
     if (!filing || jumped.current || !cards) return;
-    const index = slots.findIndex((s) => s.key === targetKey);
-    if (index >= 0) {
-      setPage(Math.floor(index / perPage));
+    const i = slots.findIndex((s) => s.key === targetKey);
+    if (i >= 0) {
+      setPage(Math.floor(i / perPage));
       jumped.current = true;
     }
-  }, [filing, cards, slots, targetKey, perPage]);
+  }, [filing, cards, slots, targetKey, perPage, index]);
 
   // Retro blink for NEW PULL! and the target pocket
   useEffect(() => {
-    if (!filing || filed) return;
+    if (!filing || allDone) return;
     const timer = setInterval(() => setTick((t) => !t), 300);
     return () => clearInterval(timer);
-  }, [filing, filed]);
+  }, [filing, allDone]);
 
   const ownedCount = slots.filter((s) => s.owned).length;
   const pageCount = Math.max(1, Math.ceil(slots.length / perPage));
@@ -284,16 +300,31 @@ export default function BinderPage() {
     tilt.value = withSpring(0);
   }
 
-  // Save the card, then celebrate
+  function celebrate(text: string) {
+    setPopText(text);
+    setShowPop(true);
+    setTimeout(() => setShowPop(false), 1200);
+  }
+
+  function markOwned(f: Filing) {
+    setOwned((prev) => ({
+      cards: new Set(prev.cards).add(f.cardId),
+      variants: new Set(prev.variants).add(`${f.cardId}:${f.variant}`),
+    }));
+  }
+
+  // Save the current card, celebrate, then move on to the next one
   async function fileCard() {
-    if (!filing || saving) return;
+    const f = filing;
+    const key = targetKey;
+    if (!f || saving) return;
     setSaving(true);
     setTrayError(null);
     const { error } = await supabase.rpc('add_to_collection', {
-      p_card_id: filing.cardId,
-      p_variant: filing.variant,
-      p_condition: filing.condition,
-      p_quantity: filing.qty,
+      p_card_id: f.cardId,
+      p_variant: f.variant,
+      p_condition: f.condition,
+      p_quantity: f.qty,
     });
     setSaving(false);
 
@@ -304,15 +335,63 @@ export default function BinderPage() {
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setOwned((prev) => ({
-      cards: new Set(prev.cards).add(filing.cardId),
-      variants: new Set(prev.variants).add(`${filing.cardId}:${filing.variant}`),
-    }));
-    setJustFiled(targetKey);
-    setFiled(true);
-    setShowPop(true);
-    setTimeout(() => setShowPop(false), 1200);
-    setTimeout(() => checkForNewBadges(), 100); // check for badges after a short delay
+    markOwned(f);
+    setJustFiled(key);
+    celebrate(`+${f.qty} CARD${f.qty > 1 ? 'S' : ''}!`);
+
+    // Reset the tray card for the next one
+    tx.value = 0;
+    ty.value = 0;
+    scale.value = 1;
+    tilt.value = 0;
+
+    const last = queue.indexOf(f) + 1 >= queue.length;
+    jumped.current = false;
+    setIndex((i) => i + 1);
+    if (last) setTimeout(() => checkForNewBadges(), 1300);
+  }
+
+  // FILE ALL HERE: the rest of this set's cards, no dragging
+  async function fileRest() {
+    if (saving || allDone) return;
+    setSaving(true);
+    setTrayError(null);
+    let n = index;
+    let addedQty = 0;
+    for (const f of queue.slice(index)) {
+      const { error } = await supabase.rpc('add_to_collection', {
+        p_card_id: f.cardId,
+        p_variant: f.variant,
+        p_condition: f.condition,
+        p_quantity: f.qty,
+      });
+      if (error) {
+        setTrayError(error.message);
+        break;
+      }
+      markOwned(f);
+      addedQty += f.qty;
+      n++;
+    }
+    setSaving(false);
+    jumped.current = false;
+    setIndex(n);
+    if (addedQty > 0) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      celebrate(`+${addedQty} CARD${addedQty > 1 ? 'S' : ''}!`);
+    }
+    if (n >= queue.length) setTimeout(() => checkForNewBadges(), 1300);
+  }
+
+  function goNextSet() {
+    if (!setId || !nextSet) return;
+    finishQueuedSet(setId);
+    router.replace({ pathname: '/binder/[setId]', params: { setId: nextSet, queue: '1' } });
+  }
+
+  function done() {
+    if (fromQueue && setId) finishQueuedSet(setId);
+    router.back();
   }
 
   // Was the card dropped on its pocket? If so, fly it in and save.
@@ -357,7 +436,7 @@ export default function BinderPage() {
   // Dragging the new card from the tray
   const pan = Gesture.Pan()
     .runOnJS(true)
-    .enabled(!!filing && !filed && !saving)
+    .enabled(!!filing && !allDone && !saving)
     .onBegin(() => {
       cardRef.current?.measureInWindow((x: number, y: number, w: number, h: number) => {
         cardOrigin.current = { x, y, w, h };
@@ -447,7 +526,7 @@ export default function BinderPage() {
               style={[styles.grid, { rowGap: layout.rowGap, transform: [{ translateX: slide }] }]}
             >
               {pageSlots.map((s) => {
-                const isTarget = !filed && s.key === targetKey;
+                const isTarget = !allDone && s.key === targetKey;
                 return (
                   <Pressable
                     key={s.key}
@@ -518,9 +597,9 @@ export default function BinderPage() {
         </View>
       </ScrollView>
 
-      {filing && (
+      {filingMode && (
         <View style={[styles.tray, { paddingBottom: insets.bottom + 14 }]}>
-          {!filed ? (
+          {!allDone && filing ? (
             <>
               <GestureDetector gesture={pan}>
                 <Animated.View ref={cardRef} collapsable={false} style={[styles.trayCard, cardStyle]}>
@@ -528,7 +607,9 @@ export default function BinderPage() {
                 </Animated.View>
               </GestureDetector>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.trayTitle, { opacity: tick ? 1 : 0.35 }]}>NEW PULL!</Text>
+                <Text style={[styles.trayTitle, { opacity: tick ? 1 : 0.35 }]}>
+                  {queue.length > 1 ? `CARD ${index + 1} OF ${queue.length}` : 'NEW PULL!'}
+                </Text>
                 <Text style={styles.trayName} numberOfLines={1}>
                   {pendingCard?.name ?? ''}
                   {filing.qty > 1 ? ` ×${filing.qty}` : ''}
@@ -537,34 +618,43 @@ export default function BinderPage() {
                   {trayError ??
                     `${variantLabel(filing.variant)} · ${filing.condition} · drag to pocket ${pendingCard?.number ?? ''}`}
                 </Text>
-                <Pressable onPress={autoFile} disabled={saving} hitSlop={8}>
-                  <Text style={styles.trayLink}>{saving ? 'FILING...' : 'FILE IT FOR ME >'}</Text>
-                </Pressable>
+                <View style={styles.trayLinks}>
+                  <Pressable onPress={autoFile} disabled={saving} hitSlop={8}>
+                    <Text style={styles.trayLink}>{saving ? 'FILING...' : 'FILE IT FOR ME >'}</Text>
+                  </Pressable>
+                  {remainingAfter > 0 && !saving && (
+                    <Pressable onPress={fileRest} hitSlop={8}>
+                      <Text style={styles.trayLink}>FILE ALL HERE ({remainingAfter + 1}) &gt;</Text>
+                    </Pressable>
+                  )}
+                </View>
               </View>
             </>
           ) : (
             <>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={[styles.trayTitle, { color: colors.mint }]}>
-                  +{filing.qty} CARD{filing.qty > 1 ? 'S' : ''}!
+                  +{totalQty} CARD{totalQty > 1 ? 'S' : ''}!
                 </Text>
                 <Text style={styles.trayName} numberOfLines={1}>
-                  {pendingCard?.name ?? 'Card'} filed
+                  {queue.length > 1 ? `${queue.length} cards filed` : `${firstCardName} filed`}
                 </Text>
               </View>
-              <View style={{ width: 120 }}>
-                <RetroButton label="DONE" onPress={() => router.back()} />
+              <View style={{ width: 140 }}>
+                {nextSet ? (
+                  <RetroButton label="NEXT SET" onPress={goNextSet} />
+                ) : (
+                  <RetroButton label="DONE" onPress={done} />
+                )}
               </View>
             </>
           )}
         </View>
       )}
 
-      {showPop && filing && (
+      {showPop && (
         <Animated.View entering={ZoomIn.springify()} exiting={FadeOut} pointerEvents="none" style={styles.popOverlay}>
-          <Text style={styles.popText}>
-            +{filing.qty} CARD{filing.qty > 1 ? 'S' : ''}!
-          </Text>
+          <Text style={styles.popText}>{popText}</Text>
         </Animated.View>
       )}
     </View>
@@ -671,6 +761,7 @@ const styles = StyleSheet.create({
   trayTitle: { fontFamily: fonts.pixel, fontSize: 11, color: colors.pinkText },
   trayName: { fontFamily: fonts.mono, fontSize: 24, color: colors.cream },
   trayHint: { fontFamily: fonts.mono, fontSize: 17, color: colors.lavender },
+  trayLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 2 },
   trayLink: { fontFamily: fonts.mono, fontSize: 19, color: colors.mint, marginTop: 2 },
   popOverlay: {
     position: 'absolute',
