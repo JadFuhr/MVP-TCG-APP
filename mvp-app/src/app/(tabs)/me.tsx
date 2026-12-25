@@ -49,10 +49,11 @@ export default function MeTab() {
       </View>
 
       <View style={{ gap: 14 }}>
-        <RetroButton label="MY COLLECTION" variant = "secondary" onPress={() => router.push('/collection')} />
-        <RetroButton label="SEALED PRODUCTS" variant="secondary" onPress={() => router.push('/sealed')} />
-        <RetroButton label="BADGES" variant="secondary" onPress={() => router.push('/badges')} />
         <RetroButton label="SETTINGS" variant="secondary" onPress={() => router.push('/settings')} />
+        <RetroButton label="MY COLLECTION" variant = "secondary" onPress={() => router.push('/collection')} />
+        <RetroButton label="BADGES" variant="secondary" onPress={() => router.push('/badges')} />
+        <RetroButton label="SEALED PRODUCTS" variant="secondary" onPress={() => router.push('/sealed')} />
+        <RetroButton label="FRIENDS" variant="secondary" onPress={() => router.push('/friends')} />
         <RetroButton label="SIGN OUT" variant="secondary" onPress={() => supabase.auth.signOut()} />
       </View>
     </SafeAreaView>

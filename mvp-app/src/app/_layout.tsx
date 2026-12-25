@@ -41,6 +41,7 @@ function RootNavigator() {
         <Stack.Screen name="sealed/index" options={{ title: 'SEALED' }} />
         <Stack.Screen name="sealed/edit" options={{ title: '' }} />
         <Stack.Screen name="grading" options={{ title: 'GRADING' }} />
+        <Stack.Screen name="friends" options={{ title: 'FRIENDS' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign_in" options={{ headerShown: false }} />
