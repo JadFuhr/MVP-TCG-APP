@@ -44,6 +44,7 @@ function RootNavigator() {
         <Stack.Screen name="friends" options={{ title: 'FRIENDS' }} />
         <Stack.Screen name="user/[username]" options={{ title: 'PROFILE' }} />
         <Stack.Screen name="view-binder" options={{ title: '' }} />
+        <Stack.Screen name="trade/[userId]" options={{ title: 'TRADE' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign_in" options={{ headerShown: false }} />

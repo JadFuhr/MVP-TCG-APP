@@ -54,6 +54,7 @@ export default function CardDetail() {
   const [card, setCard] = useState<Card | null>(null);
   const [prices, setPrices] = useState<Price[]>([]);
   const [owned, setOwned] = useState<Owned[]>([]);
+  const [lists, setLists] = useState({ want: false, have: false });
   const [error, setError] = useState<string | null>(null);
 
   const [variant, setVariant] = useState('normal');
@@ -62,12 +63,13 @@ export default function CardDetail() {
 
   const loadOwned = useCallback(async () => {
     if (!id) return;
-    const { data } = await supabase
-      .from('collection_items')
-      .select('id, variant, condition, quantity')
-      .eq('card_id', id)
-      .order('added_at');
-    setOwned((data as Owned[]) ?? []);
+    const [own, trade] = await Promise.all([
+      supabase.from('collection_items').select('id, variant, condition, quantity').eq('card_id', id).order('added_at'),
+      supabase.from('trade_lists').select('list').eq('card_id', id),
+    ]);
+    setOwned((own.data as Owned[]) ?? []);
+    const l = ((trade.data ?? []) as { list: string }[]).map((r) => r.list);
+    setLists({ want: l.includes('want'), have: l.includes('have') });
   }, [id]);
 
   // Card and prices load once
@@ -123,6 +125,17 @@ export default function CardDetail() {
       await supabase.from('collection_items').delete().eq('id', entry.id);
     }
     loadOwned();
+  }
+
+  // Put the card on (or take it off) your want list or for-trade list
+  async function toggleList(list: 'want' | 'have') {
+    if (!id) return;
+    const on = lists[list];
+    setLists((prev) => ({ ...prev, [list]: !on }));
+    const { error } = on
+      ? await supabase.from('trade_lists').delete().eq('card_id', id).eq('list', list)
+      : await supabase.from('trade_lists').insert({ card_id: id, list });
+    if (error) setLists((prev) => ({ ...prev, [list]: on })); // undo if it failed
   }
 
   if (error) {
@@ -224,6 +237,15 @@ export default function CardDetail() {
         <View style={{ marginTop: 6 }}>
           <RetroButton label="ADD TO COLLECTION" onPress={add} />
         </View>
+      </View>
+
+      <View style={styles.panel}>
+        <Text style={styles.panelTitle}>TRADE</Text>
+        <View style={styles.chips}>
+          <Chip label={lists.want ? 'ON WANT LIST' : 'WANT IT'} active={lists.want} onPress={() => toggleList('want')} />
+          <Chip label={lists.have ? 'OFFERED FOR TRADE' : 'FOR TRADE'} active={lists.have} onPress={() => toggleList('have')} />
+        </View>
+        <Text style={styles.small}>Friends see these on their TRADE tab.</Text>
       </View>
 
       <View style={{ marginTop: 12 }}>
